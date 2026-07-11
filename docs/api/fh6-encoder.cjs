@@ -1,292 +1,6 @@
 "use strict";
 Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
 const express = require("express");
-var PressureUnit = /* @__PURE__ */ ((PressureUnit2) => {
-  PressureUnit2["bar"] = "bar";
-  PressureUnit2["psi"] = "psi";
-  return PressureUnit2;
-})(PressureUnit || {});
-var ForceUnit = /* @__PURE__ */ ((ForceUnit2) => {
-  ForceUnit2["kgf"] = "kgf";
-  ForceUnit2["lbf"] = "lbf";
-  return ForceUnit2;
-})(ForceUnit || {});
-var SpringRateUnit = /* @__PURE__ */ ((SpringRateUnit2) => {
-  SpringRateUnit2["kgfmm"] = "kgf/mm";
-  SpringRateUnit2["lbfin"] = "lbf/in";
-  return SpringRateUnit2;
-})(SpringRateUnit || {});
-var LengthUnit = /* @__PURE__ */ ((LengthUnit2) => {
-  LengthUnit2["cm"] = "cm";
-  LengthUnit2["in"] = "in";
-  return LengthUnit2;
-})(LengthUnit || {});
-var Upgrade = /* @__PURE__ */ ((Upgrade2) => {
-  Upgrade2["na"] = "N/A";
-  Upgrade2["stock"] = "Stock";
-  Upgrade2["street"] = "Street";
-  Upgrade2["sport"] = "Sport";
-  Upgrade2["race"] = "Race";
-  return Upgrade2;
-})(Upgrade || {});
-var LimitedUpgrade = /* @__PURE__ */ ((LimitedUpgrade2) => {
-  LimitedUpgrade2["na"] = "N/A";
-  LimitedUpgrade2["stock"] = "Stock";
-  LimitedUpgrade2["sport"] = "Sport";
-  LimitedUpgrade2["race"] = "Race";
-  return LimitedUpgrade2;
-})(LimitedUpgrade || {});
-var TurboUpgrade = /* @__PURE__ */ ((TurboUpgrade2) => {
-  TurboUpgrade2["na"] = "N/A";
-  TurboUpgrade2["stock"] = "Stock";
-  TurboUpgrade2["sport"] = "Sport";
-  TurboUpgrade2["race"] = "Race";
-  TurboUpgrade2["antilag"] = "Race Anti-lag";
-  return TurboUpgrade2;
-})(TurboUpgrade || {});
-var RestrictorUpgrade = /* @__PURE__ */ ((RestrictorUpgrade2) => {
-  RestrictorUpgrade2["na"] = "N/A";
-  RestrictorUpgrade2["stock"] = "Stock Restrictor Plate";
-  RestrictorUpgrade2["none"] = "No Restrictor Plate";
-  RestrictorUpgrade2["removed"] = "Remove Restrictor";
-  return RestrictorUpgrade2;
-})(RestrictorUpgrade || {});
-var FullUpgrade = /* @__PURE__ */ ((FullUpgrade2) => {
-  FullUpgrade2["na"] = "N/A";
-  FullUpgrade2["stock"] = "Stock";
-  FullUpgrade2["street"] = "Street";
-  FullUpgrade2["sport"] = "Sport";
-  FullUpgrade2["race"] = "Race";
-  FullUpgrade2["rally"] = "Rally";
-  FullUpgrade2["drift"] = "Drift";
-  FullUpgrade2["offroad"] = "Offroad";
-  return FullUpgrade2;
-})(FullUpgrade || {});
-var TransmissionUpgrade = /* @__PURE__ */ ((TransmissionUpgrade2) => {
-  TransmissionUpgrade2["stock"] = "Stock";
-  TransmissionUpgrade2["sport"] = "Sport";
-  TransmissionUpgrade2["street"] = "Street";
-  TransmissionUpgrade2["race"] = "Race";
-  TransmissionUpgrade2["raceSix"] = "Race Six Speed";
-  TransmissionUpgrade2["raceSeven"] = "Race Seven Speed";
-  TransmissionUpgrade2["raceEight"] = "Race Eight Speed";
-  TransmissionUpgrade2["raceNine"] = "Race Nine Speed";
-  TransmissionUpgrade2["raceTen"] = "Race Ten Speed";
-  TransmissionUpgrade2["drift"] = "Drift Four Speed";
-  return TransmissionUpgrade2;
-})(TransmissionUpgrade || {});
-var TireCompound = /* @__PURE__ */ ((TireCompound2) => {
-  TireCompound2["stock"] = "Stock";
-  TireCompound2["street"] = "Street";
-  TireCompound2["sport"] = "Sport";
-  TireCompound2["semiSlick"] = "Semi-Slick";
-  TireCompound2["slick"] = "Slick";
-  TireCompound2["drift"] = "Drift";
-  TireCompound2["rally"] = "Rally";
-  TireCompound2["offroad"] = "Offroad";
-  TireCompound2["snow"] = "Snow";
-  TireCompound2["drag"] = "Drag";
-  TireCompound2["whitewall"] = "Vintage Whitewall";
-  TireCompound2["vintage"] = "Vintage Race";
-  return TireCompound2;
-})(TireCompound || {});
-var RimStyleType = /* @__PURE__ */ ((RimStyleType2) => {
-  RimStyleType2["stock"] = "Stock";
-  RimStyleType2["sport"] = "Sport";
-  RimStyleType2["multiPiece"] = "Multi Piece";
-  RimStyleType2["specialized"] = "Specialized";
-  return RimStyleType2;
-})(RimStyleType || {});
-var TrackWidthType = /* @__PURE__ */ ((TrackWidthType2) => {
-  TrackWidthType2["stock"] = "Stock";
-  TrackWidthType2["first"] = "First";
-  TrackWidthType2["second"] = "Second";
-  TrackWidthType2["third"] = "Third";
-  return TrackWidthType2;
-})(TrackWidthType || {});
-var DriveType = /* @__PURE__ */ ((DriveType2) => {
-  DriveType2["stock"] = "Stock";
-  DriveType2["fwd"] = "FWD";
-  DriveType2["rwd"] = "RWD";
-  DriveType2["awd"] = "AWD";
-  return DriveType2;
-})(DriveType || {});
-function getFH6DefaultForm(version) {
-  if (defaultFormMap[version]) {
-    return defaultFormMap[version]();
-  }
-  return defaultFormMap.v1();
-}
-const defaultFormMap = {
-  v1: getFH6DefaultFormV1
-};
-function getFH6DefaultFormV1() {
-  return {
-    make: "",
-    model: "",
-    tune: {
-      tires: {
-        front: "",
-        rear: "",
-        units: PressureUnit.bar
-      },
-      gears: {
-        ratios: ["", "", "", "", "", "", "", "", "", "", ""],
-        na: false
-      },
-      camber: {
-        front: "",
-        rear: ""
-      },
-      toe: {
-        front: "",
-        rear: ""
-      },
-      caster: "",
-      arb: {
-        front: "",
-        rear: "",
-        na: false
-      },
-      springs: {
-        front: "",
-        rear: "",
-        units: SpringRateUnit.kgfmm,
-        na: false
-      },
-      rideHeight: {
-        front: "",
-        rear: "",
-        units: LengthUnit.cm,
-        na: false
-      },
-      damping: {
-        front: "",
-        rear: "",
-        na: false
-      },
-      bump: {
-        front: "",
-        rear: "",
-        na: false
-      },
-      aero: {
-        front: "",
-        rear: "",
-        units: ForceUnit.kgf,
-        na: false
-      },
-      brake: {
-        na: false,
-        bias: "",
-        pressure: ""
-      },
-      diff: {
-        front: {
-          accel: "",
-          decel: ""
-        },
-        rear: {
-          accel: "",
-          decel: ""
-        },
-        center: "",
-        na: false
-      }
-    },
-    build: {
-      conversions: {
-        engine: "",
-        drivetrain: DriveType.stock,
-        aspiration: "",
-        bodyKit: ""
-      },
-      engine: {
-        intake: Upgrade.stock,
-        intakeManifold: Upgrade.na,
-        carburator: Upgrade.na,
-        fuelSystem: Upgrade.stock,
-        ignition: Upgrade.stock,
-        exhaust: Upgrade.stock,
-        camshaft: Upgrade.stock,
-        valves: Upgrade.stock,
-        displacement: Upgrade.stock,
-        pistons: Upgrade.stock,
-        turbo: TurboUpgrade.na,
-        twinTurbo: TurboUpgrade.na,
-        supercharger: LimitedUpgrade.na,
-        centrifugalSupercharger: LimitedUpgrade.na,
-        intercooler: Upgrade.stock,
-        oilCooling: Upgrade.stock,
-        flywheel: Upgrade.stock,
-        motorAndBattery: Upgrade.na,
-        restrictorPlate: RestrictorUpgrade.na
-      },
-      platformAndHandling: {
-        brakes: Upgrade.stock,
-        springs: FullUpgrade.stock,
-        frontArb: Upgrade.stock,
-        rearArb: Upgrade.stock,
-        chassisReinforcement: Upgrade.stock,
-        weightReduction: Upgrade.stock
-      },
-      drivetrain: {
-        clutch: Upgrade.stock,
-        transmission: TransmissionUpgrade.stock,
-        driveline: Upgrade.stock,
-        differential: FullUpgrade.stock
-      },
-      tiresAndRims: {
-        compound: TireCompound.stock,
-        width: {
-          front: "",
-          rear: ""
-        },
-        rimStyle: {
-          front: {
-            type: RimStyleType.stock,
-            name: ""
-          },
-          rear: {
-            type: RimStyleType.stock,
-            name: ""
-          }
-        },
-        rimSize: {
-          front: "",
-          rear: ""
-        },
-        trackWidth: {
-          front: TrackWidthType.stock,
-          rear: TrackWidthType.stock
-        },
-        profileSize: {
-          front: TrackWidthType.stock,
-          rear: TrackWidthType.stock
-        }
-      },
-      aeroAndAppearance: {
-        frontBumper: "",
-        rearBumper: "",
-        rearWing: "",
-        sideSkirts: "",
-        hood: ""
-      }
-    },
-    stats: {
-      pi: "700",
-      classification: "A",
-      hp: "",
-      torque: "",
-      weight: "",
-      balance: "",
-      topSpeed: "",
-      zeroToSixty: "",
-      zeroToHundred: "",
-      shareCode: ""
-    }
-  };
-}
 var lzString = { exports: {} };
 var hasRequiredLzString;
 function requireLzString() {
@@ -743,6 +457,292 @@ function requireLzString() {
   return lzString.exports;
 }
 var lzStringExports = requireLzString();
+var PressureUnit = /* @__PURE__ */ ((PressureUnit2) => {
+  PressureUnit2["bar"] = "bar";
+  PressureUnit2["psi"] = "psi";
+  return PressureUnit2;
+})(PressureUnit || {});
+var ForceUnit = /* @__PURE__ */ ((ForceUnit2) => {
+  ForceUnit2["kgf"] = "kgf";
+  ForceUnit2["lbf"] = "lbf";
+  return ForceUnit2;
+})(ForceUnit || {});
+var SpringRateUnit = /* @__PURE__ */ ((SpringRateUnit2) => {
+  SpringRateUnit2["kgfmm"] = "kgf/mm";
+  SpringRateUnit2["lbfin"] = "lbf/in";
+  return SpringRateUnit2;
+})(SpringRateUnit || {});
+var LengthUnit = /* @__PURE__ */ ((LengthUnit2) => {
+  LengthUnit2["cm"] = "cm";
+  LengthUnit2["in"] = "in";
+  return LengthUnit2;
+})(LengthUnit || {});
+var Upgrade = /* @__PURE__ */ ((Upgrade2) => {
+  Upgrade2["na"] = "N/A";
+  Upgrade2["stock"] = "Stock";
+  Upgrade2["street"] = "Street";
+  Upgrade2["sport"] = "Sport";
+  Upgrade2["race"] = "Race";
+  return Upgrade2;
+})(Upgrade || {});
+var LimitedUpgrade = /* @__PURE__ */ ((LimitedUpgrade2) => {
+  LimitedUpgrade2["na"] = "N/A";
+  LimitedUpgrade2["stock"] = "Stock";
+  LimitedUpgrade2["sport"] = "Sport";
+  LimitedUpgrade2["race"] = "Race";
+  return LimitedUpgrade2;
+})(LimitedUpgrade || {});
+var TurboUpgrade = /* @__PURE__ */ ((TurboUpgrade2) => {
+  TurboUpgrade2["na"] = "N/A";
+  TurboUpgrade2["stock"] = "Stock";
+  TurboUpgrade2["sport"] = "Sport";
+  TurboUpgrade2["race"] = "Race";
+  TurboUpgrade2["antilag"] = "Race Anti-lag";
+  return TurboUpgrade2;
+})(TurboUpgrade || {});
+var RestrictorUpgrade = /* @__PURE__ */ ((RestrictorUpgrade2) => {
+  RestrictorUpgrade2["na"] = "N/A";
+  RestrictorUpgrade2["stock"] = "Stock Restrictor Plate";
+  RestrictorUpgrade2["none"] = "No Restrictor Plate";
+  RestrictorUpgrade2["removed"] = "Remove Restrictor";
+  return RestrictorUpgrade2;
+})(RestrictorUpgrade || {});
+var FullUpgrade = /* @__PURE__ */ ((FullUpgrade2) => {
+  FullUpgrade2["na"] = "N/A";
+  FullUpgrade2["stock"] = "Stock";
+  FullUpgrade2["street"] = "Street";
+  FullUpgrade2["sport"] = "Sport";
+  FullUpgrade2["race"] = "Race";
+  FullUpgrade2["rally"] = "Rally";
+  FullUpgrade2["drift"] = "Drift";
+  FullUpgrade2["offroad"] = "Offroad";
+  return FullUpgrade2;
+})(FullUpgrade || {});
+var TransmissionUpgrade = /* @__PURE__ */ ((TransmissionUpgrade2) => {
+  TransmissionUpgrade2["stock"] = "Stock";
+  TransmissionUpgrade2["sport"] = "Sport";
+  TransmissionUpgrade2["street"] = "Street";
+  TransmissionUpgrade2["race"] = "Race";
+  TransmissionUpgrade2["raceSix"] = "Race Six Speed";
+  TransmissionUpgrade2["raceSeven"] = "Race Seven Speed";
+  TransmissionUpgrade2["raceEight"] = "Race Eight Speed";
+  TransmissionUpgrade2["raceNine"] = "Race Nine Speed";
+  TransmissionUpgrade2["raceTen"] = "Race Ten Speed";
+  TransmissionUpgrade2["drift"] = "Drift Four Speed";
+  return TransmissionUpgrade2;
+})(TransmissionUpgrade || {});
+var TireCompound = /* @__PURE__ */ ((TireCompound2) => {
+  TireCompound2["stock"] = "Stock";
+  TireCompound2["street"] = "Street";
+  TireCompound2["sport"] = "Sport";
+  TireCompound2["semiSlick"] = "Semi-Slick";
+  TireCompound2["slick"] = "Slick";
+  TireCompound2["drift"] = "Drift";
+  TireCompound2["rally"] = "Rally";
+  TireCompound2["offroad"] = "Offroad";
+  TireCompound2["snow"] = "Snow";
+  TireCompound2["drag"] = "Drag";
+  TireCompound2["whitewall"] = "Vintage Whitewall";
+  TireCompound2["vintage"] = "Vintage Race";
+  return TireCompound2;
+})(TireCompound || {});
+var RimStyleType = /* @__PURE__ */ ((RimStyleType2) => {
+  RimStyleType2["stock"] = "Stock";
+  RimStyleType2["sport"] = "Sport";
+  RimStyleType2["multiPiece"] = "Multi Piece";
+  RimStyleType2["specialized"] = "Specialized";
+  return RimStyleType2;
+})(RimStyleType || {});
+var TrackWidthType = /* @__PURE__ */ ((TrackWidthType2) => {
+  TrackWidthType2["stock"] = "Stock";
+  TrackWidthType2["first"] = "First";
+  TrackWidthType2["second"] = "Second";
+  TrackWidthType2["third"] = "Third";
+  return TrackWidthType2;
+})(TrackWidthType || {});
+var DriveType = /* @__PURE__ */ ((DriveType2) => {
+  DriveType2["stock"] = "Stock";
+  DriveType2["fwd"] = "FWD";
+  DriveType2["rwd"] = "RWD";
+  DriveType2["awd"] = "AWD";
+  return DriveType2;
+})(DriveType || {});
+function getFH6DefaultForm(version) {
+  if (defaultFormMap[version]) {
+    return defaultFormMap[version]();
+  }
+  return defaultFormMap.v1();
+}
+const defaultFormMap = {
+  v1: getFH6DefaultFormV1
+};
+function getFH6DefaultFormV1() {
+  return {
+    make: "",
+    model: "",
+    tune: {
+      tires: {
+        front: "",
+        rear: "",
+        units: PressureUnit.bar
+      },
+      gears: {
+        ratios: ["", "", "", "", "", "", "", "", "", "", ""],
+        na: false
+      },
+      camber: {
+        front: "",
+        rear: ""
+      },
+      toe: {
+        front: "",
+        rear: ""
+      },
+      caster: "",
+      arb: {
+        front: "",
+        rear: "",
+        na: false
+      },
+      springs: {
+        front: "",
+        rear: "",
+        units: SpringRateUnit.kgfmm,
+        na: false
+      },
+      rideHeight: {
+        front: "",
+        rear: "",
+        units: LengthUnit.cm,
+        na: false
+      },
+      damping: {
+        front: "",
+        rear: "",
+        na: false
+      },
+      bump: {
+        front: "",
+        rear: "",
+        na: false
+      },
+      aero: {
+        front: "",
+        rear: "",
+        units: ForceUnit.kgf,
+        na: false
+      },
+      brake: {
+        na: false,
+        bias: "",
+        pressure: ""
+      },
+      diff: {
+        front: {
+          accel: "",
+          decel: ""
+        },
+        rear: {
+          accel: "",
+          decel: ""
+        },
+        center: "",
+        na: false
+      }
+    },
+    build: {
+      conversions: {
+        engine: "",
+        drivetrain: DriveType.stock,
+        aspiration: "",
+        bodyKit: ""
+      },
+      engine: {
+        intake: Upgrade.stock,
+        intakeManifold: Upgrade.na,
+        carburator: Upgrade.na,
+        fuelSystem: Upgrade.stock,
+        ignition: Upgrade.stock,
+        exhaust: Upgrade.stock,
+        camshaft: Upgrade.stock,
+        valves: Upgrade.stock,
+        displacement: Upgrade.stock,
+        pistons: Upgrade.stock,
+        turbo: TurboUpgrade.na,
+        twinTurbo: TurboUpgrade.na,
+        supercharger: LimitedUpgrade.na,
+        centrifugalSupercharger: LimitedUpgrade.na,
+        intercooler: Upgrade.stock,
+        oilCooling: Upgrade.stock,
+        flywheel: Upgrade.stock,
+        motorAndBattery: Upgrade.na,
+        restrictorPlate: RestrictorUpgrade.na
+      },
+      platformAndHandling: {
+        brakes: Upgrade.stock,
+        springs: FullUpgrade.stock,
+        frontArb: Upgrade.stock,
+        rearArb: Upgrade.stock,
+        chassisReinforcement: Upgrade.stock,
+        weightReduction: Upgrade.stock
+      },
+      drivetrain: {
+        clutch: Upgrade.stock,
+        transmission: TransmissionUpgrade.stock,
+        driveline: Upgrade.stock,
+        differential: FullUpgrade.stock
+      },
+      tiresAndRims: {
+        compound: TireCompound.stock,
+        width: {
+          front: "",
+          rear: ""
+        },
+        rimStyle: {
+          front: {
+            type: RimStyleType.stock,
+            name: ""
+          },
+          rear: {
+            type: RimStyleType.stock,
+            name: ""
+          }
+        },
+        rimSize: {
+          front: "",
+          rear: ""
+        },
+        trackWidth: {
+          front: TrackWidthType.stock,
+          rear: TrackWidthType.stock
+        },
+        profileSize: {
+          front: TrackWidthType.stock,
+          rear: TrackWidthType.stock
+        }
+      },
+      aeroAndAppearance: {
+        frontBumper: "",
+        rearBumper: "",
+        rearWing: "",
+        sideSkirts: "",
+        hood: ""
+      }
+    },
+    stats: {
+      pi: "700",
+      classification: "A",
+      hp: "",
+      torque: "",
+      weight: "",
+      balance: "",
+      topSpeed: "",
+      zeroToSixty: "",
+      zeroToHundred: "",
+      shareCode: ""
+    }
+  };
+}
 const mangleValueMap = {
   Stock: "s",
   Street: "st",
@@ -917,13 +917,17 @@ function encodeFH6(payload, options = {}) {
   const encoder = useFormEncoder(() => getFH6DefaultForm(version));
   const encodedBase64 = encoder.encode(validated);
   const prefix = options.unit === "Imperial" ? UNIT_PREFIX_IMPERIAL : UNIT_PREFIX_METRIC;
-  const encoded = encodedBase64 ? `${prefix}${encodedBase64}` : "";
+  const rawSegment = encodedBase64 ? `${prefix}${encodedBase64}` : "";
+  const encoded = encodePathParam(rawSegment);
   const path = `/formatter/forza/horizon6/${version}/${encoded}`;
   const url = options.baseUrl ? `${trimTrailingSlash(options.baseUrl)}${path}` : path;
   return { encoded, url, version };
 }
 function trimTrailingSlash(s) {
   return s.endsWith("/") ? s.slice(0, -1) : s;
+}
+function encodePathParam(s) {
+  return encodeURI(s).replace(/#/g, "%23").replace(/\?/g, "%3F").replace(/\//g, "%2F");
 }
 class DecodeError extends Error {
   constructor(message = "The encoded string could not be decoded.") {
@@ -939,7 +943,16 @@ function decodeFH6(encoded, options = {}) {
   if (typeof encoded !== "string") {
     throw new DecodeError("Encoded value must be a string.");
   }
-  const { unit, stripped } = stripUnitPrefix(encoded);
+  const decodedUri = uriDecodeTolerant(encoded);
+  const { unit, stripped } = stripUnitPrefix(decodedUri);
+  if (stripped === "") {
+    const tune = getFH6DefaultForm(version);
+    return { tune, version, unit };
+  }
+  const decompressed = lzStringExports.decompressFromBase64(stripped);
+  if (decompressed === null || decompressed === "") {
+    throw new DecodeError();
+  }
   const decoder = useFormEncoder(() => getFH6DefaultForm(version));
   try {
     const tune = decoder.decode(stripped, false);
@@ -947,6 +960,14 @@ function decodeFH6(encoded, options = {}) {
   } catch (err) {
     console.error("FH6 decode error:", err);
     throw new DecodeError();
+  }
+}
+function uriDecodeTolerant(s) {
+  if (!s.includes("%")) return s;
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw new DecodeError("Encoded value contains a malformed percent-escape sequence.");
   }
 }
 function stripUnitPrefix(encoded) {
@@ -1086,13 +1107,13 @@ const encodeResultSchema = {
   properties: {
     encoded: {
       type: "string",
-      description: "The URL segment. Prefixed with `M:` for Metric or `I:` for Imperial. Empty string when the payload matches the default form.",
-      example: "M:N4Ig..."
+      description: "The URL segment. Prefixed with `M:` for Metric or `I:` for Imperial. Base64 characters `+` / `/` / `=` are percent-encoded (`%2B` / `%2F` / `%3D`) so the segment is safe to paste directly into a browser address bar and matches exactly what vue-router produces in the SPA URL bar. Empty string when the payload matches the default form.",
+      example: "M:N4Ig...%2F...%3D"
     },
     url: {
       type: "string",
       description: "Full canonical URL when `baseUrl` is available; otherwise a path.",
-      example: "https://optn.club/formatter/forza/horizon6/v1/M:N4Ig..."
+      example: "https://optn.club/formatter/forza/horizon6/v1/M:N4Ig...%2F...%3D"
     },
     version: {
       type: "string",
@@ -1228,8 +1249,8 @@ const openApiSpec = {
                 properties: {
                   encoded: {
                     type: "string",
-                    description: "The encoded URL segment. May include the `M:` / `I:` prefix. Empty string returns the default form.",
-                    example: "M:N4Ig..."
+                    description: "The encoded URL segment. May include the `M:` / `I:` prefix. Accepts both the percent-encoded form emitted by /encode (e.g. `M:N4Ig...%2F...%3D`) and the raw lz-string base64. Empty string returns the default form.",
+                    example: "M:N4Ig...%2F...%3D"
                   }
                 }
               }
