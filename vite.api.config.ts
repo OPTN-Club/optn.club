@@ -21,6 +21,9 @@ export default defineConfig({
     // Bundle lz-string into the CJS output so the server has no extra runtime
     // dependencies beyond what's already in `dependencies`.
     noExternal: ['lz-string'],
+    // Keep Express as a runtime require. It is already in `dependencies`
+    // for `server.js`, so the bundle shouldn't ship its own copy.
+    external: ['express'],
   },
   build: {
     // Do NOT wipe the SPA output; the API bundle is emitted alongside it.
@@ -30,11 +33,11 @@ export default defineConfig({
     // ever runs on our own Heroku dyno, so esbuild can emit modern syntax
     // directly without any down-levelling.
     target: 'node24',
-    ssr: resolve(__dirname, 'src/api/fh6-encoder.ts'),
+    ssr: resolve(__dirname, 'src/api/index.ts'),
     minify: false,
     sourcemap: false,
     rollupOptions: {
-      external: [],
+      external: ['express'],
       output: {
         format: 'cjs',
         exports: 'named',
