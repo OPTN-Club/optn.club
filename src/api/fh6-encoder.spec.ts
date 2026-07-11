@@ -8,6 +8,11 @@ import { DecodeError, decodeFH6, encodeFH6, ValidationError } from './fh6-encode
 
 import type { FH6Setup } from '../components/formatter/horizon6/FH6Setup';
 
+// ---------------------------------------------------------------------------
+// Test helpers
+// ---------------------------------------------------------------------------
+
+/** Strip the `M:` / `I:` prefix (and any percent-encoding) from an encoded segment. */
 function stripPrefix(encoded: string): string {
   const decoded = encoded.includes('%') ? decodeURIComponent(encoded) : encoded;
   if (decoded.startsWith('M:') || decoded.startsWith('I:')) return decoded.slice(2);
@@ -20,10 +25,18 @@ function stripPrefix(encoded: string): string {
  * the test's expectation and the production helper is caught explicitly.
  */
 function mirrorEncodePathParam(s: string): string {
-  return encodeURI(s)
-    .replace(/#/g, '%23')
-    .replace(/\?/g, '%3F')
-    .replace(/\//g, '%2F');
+  return encodeURI(s).replace(/#/g, '%23').replace(/\?/g, '%3F').replace(/\//g, '%2F');
+}
+
+/** Invoke encodeFH6 and return the thrown ValidationError, or fail the test. */
+function expectValidationError(fn: () => unknown): ValidationError {
+  try {
+    fn();
+  } catch (err) {
+    if (err instanceof ValidationError) return err;
+    throw err;
+  }
+  throw new Error('Expected encodeFH6 to throw ValidationError, but it did not throw.');
 }
 
 describe('encodeFH6', () => {
@@ -80,7 +93,7 @@ describe('encodeFH6', () => {
     expect(encoded).not.toContain('/');
   });
 
-  it('matches vue-router\'s own path-param encoding byte-for-byte (drift guard)', async () => {
+  it("matches vue-router's own path-param encoding byte-for-byte (drift guard)", async () => {
     // vue-router does not export its encoding helpers publicly. This test
     // guards against silent divergence: it pushes a route through a real
     // Router instance using named-route `params` (which is what the SPA
@@ -102,13 +115,7 @@ describe('encodeFH6', () => {
     // `M:` / `I:` prefixes and the two other characters vue-router encodes
     // (`#`, `?`) — even though lz-string base64 doesn't emit them, they're
     // included so a regression in either direction is caught.
-    const cases = [
-      'M:abc',
-      'M:abc+def/ghi=jkl',
-      'I:aB0+/=',
-      'M:only-letters-and-digits-1234',
-      'M:with#hash?question',
-    ];
+    const cases = ['M:abc', 'M:abc+def/ghi=jkl', 'I:aB0+/=', 'M:only-letters-and-digits-1234', 'M:with#hash?question'];
 
     // Serial pushes to a single Router: use reduce so ESLint's
     // no-restricted-syntax (airbnb) doesn't flag a `for..of`.
@@ -121,49 +128,65 @@ describe('encodeFH6', () => {
     }, Promise.resolve());
   });
 
-  it('rejects unknown properties with a structured issue', () => {
-    const bad = { ...getFH6DefaultFormV1(), somethingExtra: 'nope' };
-    let caught: unknown;
-    try {
-      encodeFH6(bad);
-    } catch (err) {
-      caught = err;
-    }
-    expect(caught).toBeInstanceOf(ValidationError);
-    const err = caught as ValidationError;
-    expect(err.issues.some((i) => i.path === 'somethingExtra' && i.reason === 'unknown property')).toBe(true);
+  describe('validation', () => {
+    it('rejects unknown properties with a structured issue', () => {
+      const bad = { ...getFH6DefaultFormV1(), somethingExtra: 'nope' };
+      const err = expectValidationError(() => encodeFH6(bad));
+      expect(err.issues).toContainEqual({ path: 'somethingExtra', reason: 'unknown property' });
+    });
+
+    it('rejects missing required properties', () => {
+      const bad = getFH6DefaultFormV1() as unknown as Record<string, unknown>;
+      delete (bad.stats as Record<string, unknown>).hp;
+      const err = expectValidationError(() => encodeFH6(bad));
+      expect(err.issues).toContainEqual({ path: 'stats.hp', reason: 'missing required property' });
+    });
+
+    it('rejects a real type mismatch (object where scalar is expected)', () => {
+      const bad = getFH6DefaultFormV1() as unknown as Record<string, unknown>;
+      (bad.stats as Record<string, unknown>).hp = { nested: true };
+      const err = expectValidationError(() => encodeFH6(bad));
+      expect(err.issues).toContainEqual({ path: 'stats.hp', reason: 'expected string' });
+    });
+
+    it('rejects a boolean where a string is expected (booleans stay strict)', () => {
+      const bad = getFH6DefaultFormV1() as unknown as Record<string, unknown>;
+      (bad.stats as Record<string, unknown>).hp = true;
+      const err = expectValidationError(() => encodeFH6(bad));
+      expect(err.issues).toContainEqual({ path: 'stats.hp', reason: 'expected string' });
+    });
+
+    it('rejects unknown versions', () => {
+      expect(() => encodeFH6(getFH6DefaultFormV1(), { version: 'v99' })).toThrow(ValidationError);
+    });
+
+    describe('number ↔ string coercion (real-world tolerance)', () => {
+      it('accepts a native number where a string is expected (coerced to string)', () => {
+        const filled = getFH6DefaultFormV1() as unknown as Record<string, unknown>;
+        (filled.stats as Record<string, unknown>).hp = 650;
+        expect(() => encodeFH6(filled)).not.toThrow();
+      });
+
+      it('accepts native numbers inside a string[] (each element coerced)', () => {
+        const filled = getFH6DefaultFormV1() as unknown as { tune: { gears: { ratios: unknown } } };
+        filled.tune.gears.ratios = [3.5, 2.4, 1.8, 1.3, 1.0, 0.85, '', '', '', '', ''];
+        expect(() => encodeFH6(filled as unknown as Parameters<typeof encodeFH6>[0])).not.toThrow();
+      });
+    });
   });
 
-  it('rejects type mismatches with a path pointing at the offending field', () => {
-    const bad = getFH6DefaultFormV1() as unknown as Record<string, unknown>;
-    (bad.stats as Record<string, unknown>).hp = 650; // should be string
-    let caught: unknown;
-    try {
-      encodeFH6(bad);
-    } catch (err) {
-      caught = err;
-    }
-    expect(caught).toBeInstanceOf(ValidationError);
-    const err = caught as ValidationError;
-    expect(err.issues).toContainEqual({ path: 'stats.hp', reason: 'expected string' });
-  });
+  describe('Regressions', () => {
+    it('correctly encodes a real BMW M340i tune payload with mixed number/string values', () => {
+      // Captured from a real tune-file reader that serializes numeric fields
+      // as JSON numbers (tires: 2.7, camber: -1.5, arb: 65, diff.rear.accel: 80,
+      // etc.) rather than the strings the SPA's <input> fields produce. The
+      // encoder must accept both.
+      const tune = JSON.parse(
+        '{"make":"BMW","model":"M340i","tune":{"tires":{"front":2.7,"rear":2.7,"units":"bar"},"gears":{"ratios":["1","1","2","3","4","5","6","","","",""],"na":false},"camber":{"front":-1.5,"rear":-0.5},"toe":{"front":0,"rear":0},"caster":"7","arb":{"front":1,"rear":65,"na":false},"springs":{"front":100,"rear":100,"units":"kgf/mm","na":false},"rideHeight":{"front":10,"rear":10,"units":"cm","na":false},"damping":{"front":9,"rear":9,"na":false},"bump":{"front":5,"rear":5,"na":false},"aero":{"front":100,"rear":250,"units":"kgf","na":false},"brake":{"na":false,"bias":"54","pressure":"90"},"diff":{"front":{"accel":"","decel":""},"rear":{"accel":80,"decel":30},"center":"","na":false}},"build":{"conversions":{"engine":"B58","drivetrain":"RWD","aspiration":"Turbo","bodyKit":"Stock"},"engine":{"intake":"Race","intakeManifold":"Race","carburator":"Race","fuelSystem":"Race","ignition":"Race","exhaust":"Race","camshaft":"Race","valves":"Race","displacement":"Race","pistons":"Race","turbo":"Race","twinTurbo":"Race","supercharger":"Race","centrifugalSupercharger":"Race","intercooler":"Race","oilCooling":"Race","flywheel":"Race","motorAndBattery":"Race","restrictorPlate":"Remove Restrictor"},"platformAndHandling":{"brakes":"Race","springs":"Race","frontArb":"Race","rearArb":"Race","chassisReinforcement":"Race","weightReduction":"Race"},"drivetrain":{"clutch":"Race","transmission":"Race","driveline":"Race","differential":"Race"},"tiresAndRims":{"compound":"Rally","width":{"front":225,"rear":255},"rimStyle":{"front":{"type":"Sport","name":"Front Rim"},"rear":{"type":"Sport","name":"Rear Rims"}},"rimSize":{"front":19,"rear":19},"trackWidth":{"front":"Third","rear":"Third"},"profileSize":{"front":"Third","rear":"Third"}},"aeroAndAppearance":{"frontBumper":"Adro","rearBumper":"AC Schnitzer","rearWing":"M Performance","sideSkirts":"M Performance","hood":""}},"stats":{"pi":"700","classification":"A","hp":"392","torque":"550","weight":"1820","balance":"51","topSpeed":"","zeroToSixty":"4.2","zeroToHundred":"","shareCode":""}}',
+      );
 
-  it('rejects unknown versions', () => {
-    expect(() => encodeFH6(getFH6DefaultFormV1(), { version: 'v99' })).toThrow(ValidationError);
-  });
-
-  it('rejects missing required properties', () => {
-    const bad = getFH6DefaultFormV1() as unknown as Record<string, unknown>;
-    delete (bad.stats as Record<string, unknown>).hp;
-    let caught: unknown;
-    try {
-      encodeFH6(bad);
-    } catch (err) {
-      caught = err;
-    }
-    expect(caught).toBeInstanceOf(ValidationError);
-    const err = caught as ValidationError;
-    expect(err.issues).toContainEqual({ path: 'stats.hp', reason: 'missing required property' });
+      expect(() => encodeFH6(tune, { version: 'v1' })).not.toThrow();
+    });
   });
 });
 
@@ -231,7 +254,7 @@ describe('decodeFH6', () => {
   });
 
   describe('Regressions', () => {
-    it('correctly decodes a percent-encoded URL segment captured from the SPA (BMW M340i)', () => {
+    it('correctly decodes a percent-encoded URL segment captured from the SPA', () => {
       // Captured from the SPA browser URL bar. vue-router percent-encodes the
       // lz-string base64 characters `+` / `/` / `=` as `%2B` / `%2F` / `%3D`
       // when writing to the URL, but leaves the `M:` prefix's colon intact.

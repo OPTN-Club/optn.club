@@ -314,8 +314,21 @@ function validateAndMerge(
         result[key] = templateValue;
         return;
       }
-      // Element-type check: use the first template element's typeof when available.
+      // Element-type check: use the first template element's type when
+      // available, applying the same string/number leniency as scalars.
       const expectedElementType = templateValue.length > 0 ? typeName(templateValue[0]) : null;
+      if (expectedElementType === 'string' || expectedElementType === 'number') {
+        result[key] = payloadValue.map((el, i) => {
+          const coerced = coerceScalar(el, expectedElementType);
+          if (coerced === null) {
+            issues.push({ path: `${nextPath}[${i}]`, reason: `expected ${expectedElementType}` });
+            return el;
+          }
+          return coerced;
+        });
+        return;
+      }
+      // Non-string/number element types (e.g. boolean) stay strict.
       if (expectedElementType) {
         payloadValue.forEach((el, i) => {
           if (typeName(el) !== expectedElementType) {
@@ -337,8 +350,22 @@ function validateAndMerge(
       return;
     }
 
-    // Primitive: string | number | boolean. Be strict about the shape.
+    // Primitive: string | number | boolean.
+    // Strings and numbers are interchangeable — many form fields are typed
+    // as `string` in the default form (because they come from <input> fields)
+    // but real-world callers (game-file readers, JSON tune libraries) send
+    // native numbers, and vice-versa. Coerce silently. Booleans stay strict.
     const expectedType = typeName(templateValue);
+    if (expectedType === 'string' || expectedType === 'number') {
+      const coerced = coerceScalar(payloadValue, expectedType);
+      if (coerced === null) {
+        issues.push({ path: nextPath, reason: `expected ${expectedType}` });
+        result[key] = templateValue;
+        return;
+      }
+      result[key] = coerced;
+      return;
+    }
     if (typeName(payloadValue) !== expectedType) {
       issues.push({ path: nextPath, reason: `expected ${expectedType}` });
       result[key] = templateValue;
@@ -348,6 +375,30 @@ function validateAndMerge(
   });
 
   return result;
+}
+
+/**
+ * Coerce a scalar payload value to the requested primitive type, allowing
+ * string ↔ number interchange. Returns `null` when coercion is not possible
+ * (wrong shape entirely, or a string that isn't a valid number when the
+ * template expects a number).
+ *
+ * Booleans and objects/arrays are never coerced — those still fail typing.
+ * Empty strings coerce to empty strings when the template expects a string;
+ * they do NOT coerce to 0 when the template expects a number (that would
+ * mask real "missing value" errors).
+ */
+function coerceScalar(value: unknown, expected: 'string' | 'number'): string | number | null {
+  const actual = typeName(value);
+  if (actual === expected) return value as string | number;
+  if (expected === 'string' && actual === 'number') return String(value);
+  if (expected === 'number' && actual === 'string') {
+    const trimmed = (value as string).trim();
+    if (trimmed === '') return null;
+    const n = Number(trimmed);
+    return Number.isFinite(n) ? n : null;
+  }
+  return null;
 }
 
 function typeName(v: unknown): string {
