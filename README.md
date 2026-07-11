@@ -6,6 +6,8 @@ Website for formatting Forza Horizon tuning builds for open source sharing on re
 
 The Express server (`server.js`) exposes a small API alongside the SPA for tools that read tunes directly from the game files. The API reuses the exact same mangle / lz-string base64 encoding pipeline as the browser app — the encoder is bundled to `docs/api/fh6-encoder.cjs` during `npm run build` and required by the server at runtime.
 
+A machine-readable OpenAPI 3.1 spec is served at [`GET /api/openapi.json`](https://optn.club/api/openapi.json). Point Postman, Insomnia, Stoplight, or any other OpenAPI-aware tool at that URL to auto-generate a client or explore the API interactively.
+
 ### `POST /api/formatter/forza/horizon6/:version/encode`
 
 Available for **Forza Horizon 6 only** (currently `v1`). Accepts a JSON body matching the `FH6Setup` shape and returns the shareable URL segment.

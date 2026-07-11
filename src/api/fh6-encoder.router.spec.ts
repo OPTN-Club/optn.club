@@ -172,4 +172,31 @@ describe('createFh6Router', () => {
       expect(res.headers.allow).toBe('POST');
     });
   });
+
+  describe('openapi.json', () => {
+    const OPENAPI_PATH = '/api/openapi.json';
+
+    it('returns a valid OpenAPI 3.1 document listing both endpoints', async () => {
+      const res = await request(buildApp()).get(OPENAPI_PATH);
+      expect(res.status).toBe(200);
+      expect(res.headers['content-type']).toMatch(/^application\/json/);
+      expect(res.body.openapi).toBe('3.1.0');
+      expect(res.body.info).toBeDefined();
+      expect(res.body.info.title).toBe('OPTN.club API');
+      const paths = Object.keys(res.body.paths ?? {});
+      expect(paths).toContain('/formatter/forza/horizon6/{version}/encode');
+      expect(paths).toContain('/formatter/forza/horizon6/{version}/decode');
+      expect(paths).toContain('/openapi.json');
+      expect(res.body.components?.schemas).toHaveProperty('FH6Setup');
+      expect(res.body.components?.schemas).toHaveProperty('EncodeResult');
+      expect(res.body.components?.schemas).toHaveProperty('DecodeResult');
+    });
+
+    it('returns 405 with Allow: GET for non-GET methods on /openapi.json', async () => {
+      const res = await request(buildApp()).post(OPENAPI_PATH).send({});
+      expect(res.status).toBe(405);
+      expect(res.headers.allow).toBe('GET');
+      expect(res.body.error).toBe('method_not_allowed');
+    });
+  });
 });

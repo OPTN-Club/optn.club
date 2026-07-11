@@ -21,6 +21,7 @@ import {
   isKnownVersion,
   ValidationError,
 } from './fh6-encoder';
+import { openApiSpec } from './openapi';
 
 import type { GlobalUnit } from '../lib/types';
 
@@ -44,17 +45,32 @@ export function createFh6Router(options: CreateFh6RouterOptions = {}): Router {
 
   router.post('/formatter/forza/horizon6/:version/encode', encodeHandler);
   router.post('/formatter/forza/horizon6/:version/decode', decodeHandler);
+  router.get('/openapi.json', openApiHandler);
 
-  // Reject other methods on the encode/decode endpoints with a clear 405.
-  router.all('/formatter/forza/horizon6/:version/encode', methodNotAllowed);
-  router.all('/formatter/forza/horizon6/:version/decode', methodNotAllowed);
+  // Reject other methods on each endpoint with a clear 405 and Allow header.
+  router.all('/formatter/forza/horizon6/:version/encode', methodNotAllowed('POST'));
+  router.all('/formatter/forza/horizon6/:version/decode', methodNotAllowed('POST'));
+  router.all('/openapi.json', methodNotAllowed('GET'));
 
   return router;
 }
 
-function methodNotAllowed(_req: Request, res: Response) {
-  res.set('Allow', 'POST');
-  res.status(405).json({ error: 'method_not_allowed', message: 'Only POST is supported.' });
+/**
+ * Factory for a 405 handler advertising the allowed method(s) via `Allow`.
+ * Accepts either a single method or a comma-joined list.
+ */
+function methodNotAllowed(allow: string) {
+  return (_req: Request, res: Response) => {
+    res.set('Allow', allow);
+    res.status(405).json({
+      error: 'method_not_allowed',
+      message: `Only ${allow} is supported.`,
+    });
+  };
+}
+
+function openApiHandler(_req: Request, res: Response) {
+  res.status(200).json(openApiSpec);
 }
 
 function encodeHandler(req: Request, res: Response, _next: NextFunction) {
