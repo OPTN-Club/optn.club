@@ -2,6 +2,53 @@
 
 Website for formatting Forza Horizon tuning builds for open source sharing on reddit (r/ForzaOpenTunes)
 
+## HTTP API
+
+The Express server (`server.js`) exposes a small API alongside the SPA for tools that read tunes directly from the game files. The API reuses the exact same mangle / lz-string base64 encoding pipeline as the browser app — the encoder is bundled to `docs/api/fh6-encoder.cjs` during `npm run build` and required by the server at runtime.
+
+### `POST /api/formatter/forza/horizon6/:version/encode`
+
+Available for **Forza Horizon 6 only** (currently `v1`). Accepts a JSON body matching the `FH6Setup` shape and returns the shareable URL segment.
+
+**Query parameters**
+
+| Name | Values | Default | Description |
+| --- | --- | --- | --- |
+| `unit` | `metric` \| `imperial` | `metric` | Prefix embedded in the encoded segment (`M:` or `I:`). |
+
+You may also pass `unit` as a top-level field on the request body.
+
+**Request body**
+
+The JSON payload must match the FH6 default form shape exactly (same keys and types). Unknown keys, missing keys, and type mismatches are rejected with a structured 400.
+
+**Successful response — `200 OK`**
+
+```json
+{
+  "encoded": "M:N4Ig...",
+  "url": "https://optn.club/formatter/forza/horizon6/v1/M:N4Ig...",
+  "version": "v1"
+}
+```
+
+**Error responses**
+
+- `400 validation_failed` — body has unknown/missing keys or type mismatches. `issues` is an array of `{ path, reason }`.
+- `400 invalid_unit` — `unit` was not `metric` or `imperial`.
+- `404 unknown_version` — the `:version` path parameter is not a recognised FH6 formatter version.
+- `405 method_not_allowed` — the endpoint is `POST`-only.
+- `500 encoder_unavailable` — the CJS bundle at `docs/api/fh6-encoder.cjs` is missing (run `npm run build`).
+
+**Example**
+
+```bash
+curl -X POST https://optn.club/api/formatter/forza/horizon6/v1/encode?unit=imperial \
+  -H 'content-type: application/json' \
+  --data-binary @my-tune.json
+```
+
+
 ## Links used in creating Tune Calculator
 
 - [Diqque's Tuning Spreadsheet](https://onedrive.live.com/edit.aspx?cid=e7950f567151b185&page=view&resid=E7950F567151B185!358927&parId=E7950F567151B185!121&app=Excel&wacqt=search)

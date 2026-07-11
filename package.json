@@ -4,7 +4,7 @@
   "scripts": {
     "dev": "vite",
     "dev:host": "vite --host",
-    "build": "vue-tsc --noEmit && vite build",
+    "build": "vue-tsc --noEmit && vite build && vite build --config vite.api.config.ts",
     "preview": "vite preview",
     "start": "node server.js",
     "lint": "eslint . --ext .js,.ts,.vue --cache --fix",
