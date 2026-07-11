@@ -1,5 +1,6 @@
 "use strict";
 Object.defineProperty(exports, Symbol.toStringTag, { value: "Module" });
+const express = require("express");
 var PressureUnit = /* @__PURE__ */ ((PressureUnit2) => {
   PressureUnit2["bar"] = "bar";
   PressureUnit2["psi"] = "psi";
@@ -992,7 +993,76 @@ function isPlainObject(v) {
 function joinPath(prefix, key) {
   return prefix ? `${prefix}.${key}` : key;
 }
+function createFh6Router(options = {}) {
+  const router = express.Router();
+  const bodyLimit = options.bodyLimit ?? "256kb";
+  router.use(express.json({ limit: bodyLimit }));
+  router.post("/formatter/forza/horizon6/:version/encode", encodeHandler);
+  router.all("/formatter/forza/horizon6/:version/encode", (_req, res) => {
+    res.set("Allow", "POST");
+    res.status(405).json({ error: "method_not_allowed", message: "Only POST is supported." });
+  });
+  return router;
+}
+function encodeHandler(req, res, _next) {
+  const version = String(req.params.version);
+  if (!isKnownVersion(version)) {
+    return res.status(404).json({
+      error: "unknown_version",
+      message: `Unknown FH6 version "${version}".`,
+      knownVersions: getKnownVersions()
+    });
+  }
+  const unitRaw = req.query.unit ?? (req.body && req.body.unit);
+  const unit = parseUnit(unitRaw);
+  if (unit === null) {
+    return res.status(400).json({
+      error: "invalid_unit",
+      message: 'Unit must be "metric" or "imperial".'
+    });
+  }
+  const payload = extractPayload(req.body);
+  try {
+    const result = encodeFH6(payload, {
+      version,
+      unit,
+      baseUrl: absoluteBaseUrl(req)
+    });
+    return res.status(200).json(result);
+  } catch (err) {
+    if (err instanceof ValidationError) {
+      return res.status(400).json({
+        error: "validation_failed",
+        message: err.message,
+        issues: err.issues
+      });
+    }
+    console.error("FH6 encode error:", err);
+    return res.status(500).json({ error: "internal_error", message: "Failed to encode FH6 payload." });
+  }
+}
+function parseUnit(value) {
+  if (value === void 0 || value === null || value === "") return "Metric";
+  const normalized = String(value).toLowerCase();
+  if (normalized === "imperial" || normalized === "i") return "Imperial";
+  if (normalized === "metric" || normalized === "m") return "Metric";
+  return null;
+}
+function absoluteBaseUrl(req) {
+  const proto = req.headers["x-forwarded-proto"] || req.protocol || "http";
+  const host = req.headers.host;
+  return host ? `${proto}://${host}` : "";
+}
+function extractPayload(body) {
+  if (!body || typeof body !== "object") return body;
+  const obj = body;
+  if ("build" in obj && "tune" in obj) return obj;
+  if ("tuneSetup" in obj && typeof obj.tuneSetup === "object") return obj.tuneSetup;
+  if ("tune" in obj && typeof obj.tune === "object" && !("build" in obj)) return obj.tune;
+  return obj;
+}
 exports.ValidationError = ValidationError;
+exports.createFh6Router = createFh6Router;
 exports.encodeFH6 = encodeFH6;
 exports.getFH6DefaultForm = getFH6DefaultForm;
 exports.getKnownVersions = getKnownVersions;
