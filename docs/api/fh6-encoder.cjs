@@ -925,6 +925,39 @@ function encodeFH6(payload, options = {}) {
 function trimTrailingSlash(s) {
   return s.endsWith("/") ? s.slice(0, -1) : s;
 }
+class DecodeError extends Error {
+  constructor(message = "The encoded string could not be decoded.") {
+    super(message);
+    this.name = "DecodeError";
+  }
+}
+function decodeFH6(encoded, options = {}) {
+  const version = options.version ?? "v1";
+  if (!isKnownVersion(version)) {
+    throw new DecodeError(`Unknown FH6 version "${version}".`);
+  }
+  if (typeof encoded !== "string") {
+    throw new DecodeError("Encoded value must be a string.");
+  }
+  const { unit, stripped } = stripUnitPrefix(encoded);
+  const decoder = useFormEncoder(() => getFH6DefaultForm(version));
+  try {
+    const tune = decoder.decode(stripped, false);
+    return { tune, version, unit };
+  } catch (err) {
+    console.error("FH6 decode error:", err);
+    throw new DecodeError();
+  }
+}
+function stripUnitPrefix(encoded) {
+  if (encoded.startsWith(UNIT_PREFIX_METRIC)) {
+    return { unit: "Metric", stripped: encoded.slice(UNIT_PREFIX_METRIC.length) };
+  }
+  if (encoded.startsWith(UNIT_PREFIX_IMPERIAL)) {
+    return { unit: "Imperial", stripped: encoded.slice(UNIT_PREFIX_IMPERIAL.length) };
+  }
+  return { unit: "Metric", stripped: encoded };
+}
 function validateAndMerge(payload, template, path, issues) {
   if (!isPlainObject(payload)) {
     issues.push({ path: path || "<root>", reason: "expected object" });
@@ -998,11 +1031,14 @@ function createFh6Router(options = {}) {
   const bodyLimit = options.bodyLimit ?? "256kb";
   router.use(express.json({ limit: bodyLimit }));
   router.post("/formatter/forza/horizon6/:version/encode", encodeHandler);
-  router.all("/formatter/forza/horizon6/:version/encode", (_req, res) => {
-    res.set("Allow", "POST");
-    res.status(405).json({ error: "method_not_allowed", message: "Only POST is supported." });
-  });
+  router.post("/formatter/forza/horizon6/:version/decode", decodeHandler);
+  router.all("/formatter/forza/horizon6/:version/encode", methodNotAllowed);
+  router.all("/formatter/forza/horizon6/:version/decode", methodNotAllowed);
   return router;
+}
+function methodNotAllowed(_req, res) {
+  res.set("Allow", "POST");
+  res.status(405).json({ error: "method_not_allowed", message: "Only POST is supported." });
 }
 function encodeHandler(req, res, _next) {
   const version = String(req.params.version);
@@ -1041,6 +1077,36 @@ function encodeHandler(req, res, _next) {
     return res.status(500).json({ error: "internal_error", message: "Failed to encode FH6 payload." });
   }
 }
+function decodeHandler(req, res, _next) {
+  const version = String(req.params.version);
+  if (!isKnownVersion(version)) {
+    return res.status(404).json({
+      error: "unknown_version",
+      message: `Unknown FH6 version "${version}".`,
+      knownVersions: getKnownVersions()
+    });
+  }
+  const encoded = req.body && typeof req.body === "object" ? req.body.encoded : void 0;
+  if (typeof encoded !== "string") {
+    return res.status(400).json({
+      error: "missing_encoded",
+      message: 'Request body must include an "encoded" string field.'
+    });
+  }
+  try {
+    const result = decodeFH6(encoded, { version });
+    return res.status(200).json(result);
+  } catch (err) {
+    if (err instanceof DecodeError) {
+      return res.status(400).json({
+        error: "decode_failed",
+        message: err.message
+      });
+    }
+    console.error("FH6 decode error:", err);
+    return res.status(500).json({ error: "internal_error", message: "Failed to decode FH6 payload." });
+  }
+}
 function parseUnit(value) {
   if (value === void 0 || value === null || value === "") return "Metric";
   const normalized = String(value).toLowerCase();
@@ -1061,8 +1127,10 @@ function extractPayload(body) {
   if ("tune" in obj && typeof obj.tune === "object" && !("build" in obj)) return obj.tune;
   return obj;
 }
+exports.DecodeError = DecodeError;
 exports.ValidationError = ValidationError;
 exports.createFh6Router = createFh6Router;
+exports.decodeFH6 = decodeFH6;
 exports.encodeFH6 = encodeFH6;
 exports.getFH6DefaultForm = getFH6DefaultForm;
 exports.getKnownVersions = getKnownVersions;
