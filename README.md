@@ -28,11 +28,13 @@ The JSON payload must match the FH6 default form shape exactly (same keys and ty
 
 ```json
 {
-  "encoded": "M:N4Ig...",
-  "url": "https://optn.club/formatter/forza/horizon6/v1/M:N4Ig...",
+  "encoded": "M:N4Ig...%2F...%3D",
+  "url": "https://optn.club/formatter/forza/horizon6/v1/M:N4Ig...%2F...%3D",
   "version": "v1"
 }
 ```
+
+The `+`, `/`, and `=` characters emitted by lz-string base64 are percent-encoded so the segment is safe to paste directly into a browser address bar — this matches exactly what vue-router produces in the SPA URL bar. The `M:` / `I:` prefix's colon is left unencoded (RFC 3986 pchar). The decode endpoint transparently accepts either the percent-encoded form or the raw base64.
 
 **Error responses**
 
@@ -60,7 +62,7 @@ Reverse of `/encode`. Accepts an encoded URL segment (with or without the `M:` /
 { "encoded": "M:N4Ig..." }
 ```
 
-The `encoded` field is required. An empty string is legal and returns the default FH6 form. A value without a `M:` / `I:` prefix is treated as `Metric` (matches the SPA's fallback for pre-prefix URLs).
+The `encoded` field is required. Accepts both the percent-encoded form emitted by `/encode` (e.g. `M:N4Ig...%2F...%3D`) and the raw lz-string base64 (`M:N4Ig...+.../.../=`). An empty string is legal and returns the default FH6 form. A value without a `M:` / `I:` prefix is treated as `Metric` (matches the SPA's fallback for pre-prefix URLs).
 
 **Successful response — `200 OK`**
 

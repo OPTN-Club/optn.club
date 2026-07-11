@@ -152,6 +152,62 @@ describe('createFh6Router', () => {
       expect(res.body.error).toBe('decode_failed');
     });
 
+    it('returns 400 decode_failed on random junk that fails to decompress', async () => {
+      const res = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: 'M:!!!not-real-base64!!!' });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('decode_failed');
+    });
+
+    it('round-trips a payload through the encode endpoint (segment shape agnostic)', async () => {
+      // Not every base64 output happens to contain `/` (the only char our
+      // vue-router-compatible encoder percent-escapes), so we simply verify
+      // the round-trip works regardless of whether the segment carries any
+      // %XX sequences. The `uriDecodeTolerant` code path is covered directly
+      // by the "raw + / =" and "captured SPA URL" cases below.
+      const original = getFH6DefaultFormV1();
+      original.make = 'Bayerische Motoren Werke Aktiengesellschaft';
+      original.model = 'M340i xDrive Touring';
+      original.stats.hp = '387';
+
+      const encodeRes = await request(buildApp()).post(ENCODE_PATH).send(original);
+      expect(encodeRes.status).toBe(200);
+
+      const decodeRes = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: encodeRes.body.encoded });
+      expect(decodeRes.status).toBe(200);
+      expect(decodeRes.body.tune).toEqual(original);
+    });
+
+    it('accepts a hand-crafted percent-encoded segment (uriDecodeTolerant path)', async () => {
+      // Produce a real encoded segment via the encode endpoint, then
+      // aggressively percent-encode every character after the `M:` prefix.
+      // This guarantees the decoder must run uriDecodeTolerant regardless of
+      // which base64 characters lz-string happened to emit for this payload.
+      const original = getFH6DefaultFormV1();
+      original.make = 'BMW';
+      const encodeRes = await request(buildApp()).post(ENCODE_PATH).send(original);
+      const raw = decodeURIComponent(encodeRes.body.encoded); // "M:...clean base64..."
+      const [prefix, ...rest] = [raw.slice(0, 2), raw.slice(2)];
+
+      const heavilyEncoded = prefix + Array.from(rest.join('')).map((c) => {
+        // encodeURIComponent for a single char handles both ASCII and Unicode
+        // sanely; only skip chars encodeURIComponent leaves unchanged so we
+        // force at least one %XX into the string.
+        const enc = encodeURIComponent(c);
+        return enc === c ? `%${c.charCodeAt(0).toString(16).padStart(2, '0').toUpperCase()}` : enc;
+      }).join('');
+      expect(heavilyEncoded).toMatch(/%[0-9A-F]{2}/i);
+
+      const decodeRes = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: heavilyEncoded });
+      expect(decodeRes.status).toBe(200);
+      expect(decodeRes.body.tune.make).toBe('BMW');
+    });
+
     it('returns 400 missing_encoded when the body has no encoded field', async () => {
       const res = await request(buildApp()).post(DECODE_PATH).send({});
       expect(res.status).toBe(400);

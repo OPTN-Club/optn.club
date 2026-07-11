@@ -16,6 +16,8 @@
    error class (ValidationError and DecodeError). Splitting them across files
    would fragment the API surface for no readability gain. */
 
+import { decompressFromBase64 } from 'lz-string';
+
 import { getFH6DefaultForm } from '../components/formatter/horizon6/FH6Setup';
 import useFormEncoder from '../lib/useFormEncoder';
 
@@ -100,7 +102,16 @@ export function encodeFH6(payload: unknown, options: EncodeOptions = {}): Encode
   const encodedBase64 = encoder.encode(validated as unknown as FH6Setup);
 
   const prefix = options.unit === 'Imperial' ? UNIT_PREFIX_IMPERIAL : UNIT_PREFIX_METRIC;
-  const encoded = encodedBase64 ? `${prefix}${encodedBase64}` : '';
+  const rawSegment = encodedBase64 ? `${prefix}${encodedBase64}` : '';
+
+  // Encode exactly the way vue-router encodes a path parameter (see
+  // `encodeParam` in vue-router's source): `encodeURI` first (which leaves
+  // `+`, `=`, `:` intact — they are all legal in an RFC 3986 pchar), then
+  // additionally percent-encode `/` (→ `%2F`), `#` (→ `%23`), and `?`
+  // (→ `%3F`) because those would otherwise be interpreted as path
+  // separators / fragment / query markers. This produces byte-for-byte the
+  // same string vue-router emits in the SPA URL bar.
+  const encoded = encodePathParam(rawSegment);
 
   const path = `/formatter/forza/horizon6/${version}/${encoded}`;
   const url = options.baseUrl ? `${trimTrailingSlash(options.baseUrl)}${path}` : path;
@@ -110,6 +121,25 @@ export function encodeFH6(payload: unknown, options: EncodeOptions = {}): Encode
 
 function trimTrailingSlash(s: string): string {
   return s.endsWith('/') ? s.slice(0, -1) : s;
+}
+
+/**
+ * Mirror vue-router's `encodeParam` for path parameters.
+ *
+ * Chain: `encodeURI(...)` (safe for RFC 3986 reserved+unreserved) then
+ * additionally percent-encode `/`, `#`, `?` because those would be
+ * interpreted as URL path/fragment/query separators inside a single segment.
+ * The `#` and `?` replacements happen inside the intermediate result before
+ * the `/` replacement so we don't double-encode `%2F`.
+ *
+ * lz-string base64 emits `A-Z a-z 0-9 + / =`; of those only `/` is touched
+ * by this pipeline, matching vue-router exactly.
+ */
+function encodePathParam(s: string): string {
+  return encodeURI(s)
+    .replace(/#/g, '%23')
+    .replace(/\?/g, '%3F')
+    .replace(/\//g, '%2F');
 }
 
 // ---------------------------------------------------------------------------
@@ -151,15 +181,21 @@ export class DecodeError extends Error {
  * Decode a mangled base64 URL segment (with or without the `M:` / `I:` unit
  * prefix) back into an `FH6Setup` object.
  *
+ * The input may be:
+ * - A raw base64 segment (e.g. `M:N4Ig...` with `+`/`/`/`=` intact).
+ * - A percent-encoded URL path segment (e.g. `M:N4Ig...%2FAJk%3D`), as
+ *   produced by `encodeFH6` and by vue-router in the SPA URL bar. This is
+ *   what users typically paste when copying URLs from the browser.
+ *
  * Mirrors the SPA's behavior:
  * - Empty input → the FH6 default form, `unit: 'Metric'`.
  * - Prefix `M:` / `I:` → stripped and reflected in `unit`.
  * - Missing prefix → treated as `Metric` (same as the SPA when reading a
  *   pre-prefix URL).
  *
- * Throws `DecodeError` on any decoding failure. Throws `ValidationError`
- * (via `encodeFH6`'s path) is NOT applicable here — decode is best-effort
- * against the shared default form shape and won't validate incoming keys.
+ * Throws `DecodeError` on any decoding failure. Unlike the SPA's silent
+ * fallback to the default form on garbage input, the API surfaces failures
+ * loudly so callers can distinguish "no tune" from "your input was broken".
  */
 export function decodeFH6(encoded: unknown, options: DecodeOptions = {}): DecodeResult {
   const version = options.version ?? 'v1';
@@ -171,7 +207,24 @@ export function decodeFH6(encoded: unknown, options: DecodeOptions = {}): Decode
     throw new DecodeError('Encoded value must be a string.');
   }
 
-  const { unit, stripped } = stripUnitPrefix(encoded);
+  const decodedUri = uriDecodeTolerant(encoded);
+  const { unit, stripped } = stripUnitPrefix(decodedUri);
+
+  // Empty input is legal and yields the default form (mirrors the SPA).
+  if (stripped === '') {
+    const tune = getFH6DefaultForm(version);
+    return { tune, version, unit };
+  }
+
+  // Explicitly check the low-level decompress step. `useFormEncoder.decode`
+  // swallows a `null` result from `decompressFromBase64` and silently returns
+  // the default form — that is fine for the SPA's URL-reading UX but hides
+  // real garbage input from an API caller. Detecting it here lets us throw
+  // a proper `DecodeError` and surface the failure.
+  const decompressed = decompressFromBase64(stripped);
+  if (decompressed === null || decompressed === '') {
+    throw new DecodeError();
+  }
 
   const decoder = useFormEncoder<FH6Setup>(() => getFH6DefaultForm(version));
 
@@ -182,6 +235,21 @@ export function decodeFH6(encoded: unknown, options: DecodeOptions = {}): Decode
     // eslint-disable-next-line no-console
     console.error('FH6 decode error:', err);
     throw new DecodeError();
+  }
+}
+
+/**
+ * Apply `decodeURIComponent` safely. Malformed `%XX` sequences make
+ * `decodeURIComponent` throw `URIError` — we translate that into a proper
+ * `DecodeError`. Inputs with no `%` characters (raw base64) pass through
+ * unchanged.
+ */
+function uriDecodeTolerant(s: string): string {
+  if (!s.includes('%')) return s;
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    throw new DecodeError('Encoded value contains a malformed percent-escape sequence.');
   }
 }
 

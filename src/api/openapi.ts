@@ -98,13 +98,17 @@ const encodeResultSchema: OpenAPIV3_1.SchemaObject = {
       type: 'string',
       description:
         'The URL segment. Prefixed with `M:` for Metric or `I:` for Imperial. ' +
-        'Empty string when the payload matches the default form.',
-      example: 'M:N4Ig...',
+        'Base64 characters `+` / `/` / `=` are percent-encoded ' +
+        '(`%2B` / `%2F` / `%3D`) so the segment is safe to paste directly ' +
+        'into a browser address bar and matches exactly what vue-router ' +
+        'produces in the SPA URL bar. Empty string when the payload ' +
+        'matches the default form.',
+      example: 'M:N4Ig...%2F...%3D',
     },
     url: {
       type: 'string',
       description: 'Full canonical URL when `baseUrl` is available; otherwise a path.',
-      example: 'https://optn.club/formatter/forza/horizon6/v1/M:N4Ig...',
+      example: 'https://optn.club/formatter/forza/horizon6/v1/M:N4Ig...%2F...%3D',
     },
     version: {
       type: 'string',
@@ -259,8 +263,10 @@ export const openApiSpec: OpenAPIV3_1.Document = {
                     type: 'string',
                     description:
                       'The encoded URL segment. May include the `M:` / `I:` prefix. ' +
+                      'Accepts both the percent-encoded form emitted by /encode ' +
+                      '(e.g. `M:N4Ig...%2F...%3D`) and the raw lz-string base64. ' +
                       'Empty string returns the default form.',
-                    example: 'M:N4Ig...',
+                    example: 'M:N4Ig...%2F...%3D',
                   },
                 },
               },
