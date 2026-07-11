@@ -1,6 +1,9 @@
 {
   "name": "optn.club",
   "version": "0.0.0",
+  "engines": {
+    "node": "24.x"
+  },
   "scripts": {
     "dev": "vite",
     "dev:host": "vite --host",
