@@ -1,6 +1,6 @@
 /**
- * Server-side entry point for encoding FH6 tune payloads into the mangled,
- * lz-string base64 URL segment used by the FH6 formatter.
+ * Server-side entry point for encoding and decoding FH6 tune payloads to and
+ * from the mangled, lz-string base64 URL segment used by the FH6 formatter.
  *
  * This module is bundled to CommonJS (see `vite.api.config.ts`) and
  * consumed by `server.js` at runtime. It intentionally has NO Vue / router
@@ -10,6 +10,11 @@
  * with the SPA (`src/lib/useFormEncoder.ts` and `src/components/formatter/
  * horizon6/FH6Setup.ts`), so browser and server always agree.
  */
+
+/* eslint-disable max-classes-per-file --
+   This module cohesively defines both encode and decode, each with a distinct
+   error class (ValidationError and DecodeError). Splitting them across files
+   would fragment the API surface for no readability gain. */
 
 import { getFH6DefaultForm } from '../components/formatter/horizon6/FH6Setup';
 import useFormEncoder from '../lib/useFormEncoder';
@@ -105,6 +110,90 @@ export function encodeFH6(payload: unknown, options: EncodeOptions = {}): Encode
 
 function trimTrailingSlash(s: string): string {
   return s.endsWith('/') ? s.slice(0, -1) : s;
+}
+
+// ---------------------------------------------------------------------------
+// Decode
+// ---------------------------------------------------------------------------
+
+export interface DecodeOptions {
+  /** FH6 formatter version. Defaults to the latest known version. */
+  version?: string;
+}
+
+export interface DecodeResult {
+  /** The reconstructed FH6 tune setup. */
+  tune: FH6Setup;
+  /** The FH6 version used to decode. */
+  version: FH6Version;
+  /**
+   * Unit inferred from the encoded segment's prefix:
+   * - `M:` → `Metric`
+   * - `I:` → `Imperial`
+   * - no prefix → `Metric` (mirrors the SPA's default when a URL omits the prefix)
+   */
+  unit: GlobalUnit;
+}
+
+/**
+ * Thrown when the encoded segment can't be turned back into a tune. Details
+ * (malformed base64 / decompress failure / JSON parse failure) are logged
+ * server-side but not exposed in the error message.
+ */
+export class DecodeError extends Error {
+  constructor(message = 'The encoded string could not be decoded.') {
+    super(message);
+    this.name = 'DecodeError';
+  }
+}
+
+/**
+ * Decode a mangled base64 URL segment (with or without the `M:` / `I:` unit
+ * prefix) back into an `FH6Setup` object.
+ *
+ * Mirrors the SPA's behavior:
+ * - Empty input → the FH6 default form, `unit: 'Metric'`.
+ * - Prefix `M:` / `I:` → stripped and reflected in `unit`.
+ * - Missing prefix → treated as `Metric` (same as the SPA when reading a
+ *   pre-prefix URL).
+ *
+ * Throws `DecodeError` on any decoding failure. Throws `ValidationError`
+ * (via `encodeFH6`'s path) is NOT applicable here — decode is best-effort
+ * against the shared default form shape and won't validate incoming keys.
+ */
+export function decodeFH6(encoded: unknown, options: DecodeOptions = {}): DecodeResult {
+  const version = options.version ?? 'v1';
+  if (!isKnownVersion(version)) {
+    throw new DecodeError(`Unknown FH6 version "${version}".`);
+  }
+
+  if (typeof encoded !== 'string') {
+    throw new DecodeError('Encoded value must be a string.');
+  }
+
+  const { unit, stripped } = stripUnitPrefix(encoded);
+
+  const decoder = useFormEncoder<FH6Setup>(() => getFH6DefaultForm(version));
+
+  try {
+    const tune = decoder.decode(stripped, false);
+    return { tune, version, unit };
+  } catch (err) {
+    // eslint-disable-next-line no-console
+    console.error('FH6 decode error:', err);
+    throw new DecodeError();
+  }
+}
+
+function stripUnitPrefix(encoded: string): { unit: GlobalUnit; stripped: string } {
+  if (encoded.startsWith(UNIT_PREFIX_METRIC)) {
+    return { unit: 'Metric', stripped: encoded.slice(UNIT_PREFIX_METRIC.length) };
+  }
+  if (encoded.startsWith(UNIT_PREFIX_IMPERIAL)) {
+    return { unit: 'Imperial', stripped: encoded.slice(UNIT_PREFIX_IMPERIAL.length) };
+  }
+  // No prefix: treat as Metric (matches SPA behavior for pre-prefix URLs).
+  return { unit: 'Metric', stripped: encoded };
 }
 
 /**

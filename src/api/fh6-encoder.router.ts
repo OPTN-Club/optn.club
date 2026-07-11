@@ -13,7 +13,14 @@
 
 import { json, type NextFunction, type Request, type Response, Router } from 'express';
 
-import { encodeFH6, getKnownVersions, isKnownVersion, ValidationError } from './fh6-encoder';
+import {
+  DecodeError,
+  decodeFH6,
+  encodeFH6,
+  getKnownVersions,
+  isKnownVersion,
+  ValidationError,
+} from './fh6-encoder';
 
 import type { GlobalUnit } from '../lib/types';
 
@@ -36,14 +43,18 @@ export function createFh6Router(options: CreateFh6RouterOptions = {}): Router {
   router.use(json({ limit: bodyLimit }));
 
   router.post('/formatter/forza/horizon6/:version/encode', encodeHandler);
+  router.post('/formatter/forza/horizon6/:version/decode', decodeHandler);
 
-  // Reject other methods on the encode endpoint with a clear 405.
-  router.all('/formatter/forza/horizon6/:version/encode', (_req, res) => {
-    res.set('Allow', 'POST');
-    res.status(405).json({ error: 'method_not_allowed', message: 'Only POST is supported.' });
-  });
+  // Reject other methods on the encode/decode endpoints with a clear 405.
+  router.all('/formatter/forza/horizon6/:version/encode', methodNotAllowed);
+  router.all('/formatter/forza/horizon6/:version/decode', methodNotAllowed);
 
   return router;
+}
+
+function methodNotAllowed(_req: Request, res: Response) {
+  res.set('Allow', 'POST');
+  res.status(405).json({ error: 'method_not_allowed', message: 'Only POST is supported.' });
 }
 
 function encodeHandler(req: Request, res: Response, _next: NextFunction) {
@@ -88,6 +99,42 @@ function encodeHandler(req: Request, res: Response, _next: NextFunction) {
     // eslint-disable-next-line no-console
     console.error('FH6 encode error:', err);
     return res.status(500).json({ error: 'internal_error', message: 'Failed to encode FH6 payload.' });
+  }
+}
+
+function decodeHandler(req: Request, res: Response, _next: NextFunction) {
+  const version = String(req.params.version);
+  if (!isKnownVersion(version)) {
+    return res.status(404).json({
+      error: 'unknown_version',
+      message: `Unknown FH6 version "${version}".`,
+      knownVersions: getKnownVersions(),
+    });
+  }
+
+  // Accept `{ encoded: "M:..." }` in the body. Empty string is legal and
+  // returns the default form (mirrors SPA URL behavior).
+  const encoded = req.body && typeof req.body === 'object' ? (req.body as { encoded?: unknown }).encoded : undefined;
+  if (typeof encoded !== 'string') {
+    return res.status(400).json({
+      error: 'missing_encoded',
+      message: 'Request body must include an "encoded" string field.',
+    });
+  }
+
+  try {
+    const result = decodeFH6(encoded, { version });
+    return res.status(200).json(result);
+  } catch (err) {
+    if (err instanceof DecodeError) {
+      return res.status(400).json({
+        error: 'decode_failed',
+        message: err.message,
+      });
+    }
+    // eslint-disable-next-line no-console
+    console.error('FH6 decode error:', err);
+    return res.status(500).json({ error: 'internal_error', message: 'Failed to decode FH6 payload.' });
   }
 }
 

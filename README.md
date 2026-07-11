@@ -48,6 +48,44 @@ curl -X POST https://optn.club/api/formatter/forza/horizon6/v1/encode?unit=imper
   --data-binary @my-tune.json
 ```
 
+### `POST /api/formatter/forza/horizon6/:version/decode`
+
+Reverse of `/encode`. Accepts an encoded URL segment (with or without the `M:` / `I:` unit prefix) and returns the reconstructed FH6 tune JSON. Mirrors the SPA's URL-reading behavior.
+
+**Request body**
+
+```json
+{ "encoded": "M:N4Ig..." }
+```
+
+The `encoded` field is required. An empty string is legal and returns the default FH6 form. A value without a `M:` / `I:` prefix is treated as `Metric` (matches the SPA's fallback for pre-prefix URLs).
+
+**Successful response — `200 OK`**
+
+```json
+{
+  "tune": { "make": "Ford", "model": "GT", ...  },
+  "version": "v1",
+  "unit": "Metric"
+}
+```
+
+**Error responses**
+
+- `400 missing_encoded` — request body has no `encoded` string field.
+- `400 decode_failed` — the string could not be decoded (invalid lz-string base64 that unpacks to non-JSON, wrong shape, etc.). No internal detail is leaked.
+- `404 unknown_version` — the `:version` path parameter is not a recognised FH6 formatter version.
+- `405 method_not_allowed` — the endpoint is `POST`-only.
+- `500 encoder_unavailable` — the CJS bundle at `docs/api/fh6-encoder.cjs` is missing (run `npm run build`).
+
+**Example**
+
+```bash
+curl -X POST https://optn.club/api/formatter/forza/horizon6/v1/decode \
+  -H 'content-type: application/json' \
+  -d '{"encoded":"M:N4Ig..."}'
+```
+
 
 ## Links used in creating Tune Calculator
 

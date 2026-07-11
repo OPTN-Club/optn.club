@@ -1,9 +1,10 @@
+import { compressToBase64 } from 'lz-string';
 import { describe, expect, it } from 'vitest';
 
 import getFH6DefaultFormV1 from '../components/formatter/horizon6/FH6Setup';
 import useFormEncoder from '../lib/useFormEncoder';
 
-import { encodeFH6, ValidationError } from './fh6-encoder';
+import { DecodeError, decodeFH6, encodeFH6, ValidationError } from './fh6-encoder';
 
 import type { FH6Setup } from '../components/formatter/horizon6/FH6Setup';
 
@@ -90,5 +91,58 @@ describe('encodeFH6', () => {
     expect(caught).toBeInstanceOf(ValidationError);
     const err = caught as ValidationError;
     expect(err.issues).toContainEqual({ path: 'stats.hp', reason: 'missing required property' });
+  });
+});
+
+describe('decodeFH6', () => {
+  it('round-trips: encode then decode returns the original tune', () => {
+    const original = getFH6DefaultFormV1();
+    original.make = 'Ford';
+    original.model = 'GT';
+    original.stats.hp = '650';
+
+    const { encoded } = encodeFH6(original);
+    const { tune, version, unit } = decodeFH6(encoded);
+
+    expect(version).toBe('v1');
+    expect(unit).toBe('Metric');
+    expect(tune).toEqual(original);
+  });
+
+  it('reflects the Imperial prefix in the unit field', () => {
+    const original = getFH6DefaultFormV1();
+    original.make = 'Mazda';
+    const { encoded } = encodeFH6(original, { unit: 'Imperial' });
+    const { unit } = decodeFH6(encoded);
+    expect(unit).toBe('Imperial');
+  });
+
+  it('returns the default form for an empty string', () => {
+    const { tune, unit } = decodeFH6('');
+    expect(unit).toBe('Metric');
+    expect(tune).toEqual(getFH6DefaultFormV1());
+  });
+
+  it('treats a missing prefix as Metric (mirrors SPA URL behavior)', () => {
+    const original = getFH6DefaultFormV1();
+    original.make = 'BMW';
+    const { encoded } = encodeFH6(original);
+    const rawBase64 = encoded.slice(2); // strip "M:"
+    const { unit, tune } = decodeFH6(rawBase64);
+    expect(unit).toBe('Metric');
+    expect(tune.make).toBe('BMW');
+  });
+
+  it('throws DecodeError when the encoded string decompresses to invalid JSON', () => {
+    const garbage = compressToBase64('not-json-at-all');
+    expect(() => decodeFH6(`M:${garbage}`)).toThrow(DecodeError);
+  });
+
+  it('throws DecodeError for non-string input', () => {
+    expect(() => decodeFH6(42 as unknown as string)).toThrow(DecodeError);
+  });
+
+  it('throws DecodeError for an unknown version', () => {
+    expect(() => decodeFH6('', { version: 'v99' })).toThrow(DecodeError);
   });
 });

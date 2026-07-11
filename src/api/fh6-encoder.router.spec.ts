@@ -1,4 +1,5 @@
 import express from 'express';
+import { compressToBase64 } from 'lz-string';
 import request from 'supertest';
 import { describe, expect, it } from 'vitest';
 
@@ -13,6 +14,7 @@ function buildApp() {
 }
 
 const ENCODE_PATH = '/api/formatter/forza/horizon6/v1/encode';
+const DECODE_PATH = '/api/formatter/forza/horizon6/v1/decode';
 
 describe('createFh6Router', () => {
   it('returns 200 with a Metric-prefixed URL for a valid payload', async () => {
@@ -81,5 +83,93 @@ describe('createFh6Router', () => {
     expect(res.status).toBe(405);
     expect(res.headers.allow).toBe('POST');
     expect(res.body.error).toBe('method_not_allowed');
+  });
+
+  describe('decode', () => {
+    it('round-trips: encode then decode returns the original tune', async () => {
+      const original = getFH6DefaultFormV1();
+      original.make = 'Ford';
+      original.model = 'GT';
+      original.stats.hp = '650';
+
+      const encodeRes = await request(buildApp()).post(ENCODE_PATH).send(original);
+      expect(encodeRes.status).toBe(200);
+
+      const decodeRes = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: encodeRes.body.encoded });
+      expect(decodeRes.status).toBe(200);
+      expect(decodeRes.body.version).toBe('v1');
+      expect(decodeRes.body.unit).toBe('Metric');
+      expect(decodeRes.body.tune).toEqual(original);
+    });
+
+    it('reflects the Imperial prefix in the unit field', async () => {
+      const filled = getFH6DefaultFormV1();
+      filled.make = 'Mazda';
+      const encodeRes = await request(buildApp())
+        .post(`${ENCODE_PATH}?unit=imperial`)
+        .send(filled);
+
+      const decodeRes = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: encodeRes.body.encoded });
+      expect(decodeRes.status).toBe(200);
+      expect(decodeRes.body.unit).toBe('Imperial');
+    });
+
+    it('returns the default form for an empty encoded string', async () => {
+      const res = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: '' });
+      expect(res.status).toBe(200);
+      expect(res.body.unit).toBe('Metric');
+      expect(res.body.tune).toEqual(getFH6DefaultFormV1());
+    });
+
+    it('treats a missing prefix as Metric', async () => {
+      const filled = getFH6DefaultFormV1();
+      filled.make = 'BMW';
+      const encodeRes = await request(buildApp()).post(ENCODE_PATH).send(filled);
+      // Strip the M: prefix and re-submit — mirrors SPA URL behavior.
+      const rawBase64 = encodeRes.body.encoded.slice(2);
+
+      const decodeRes = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: rawBase64 });
+      expect(decodeRes.status).toBe(200);
+      expect(decodeRes.body.unit).toBe('Metric');
+      expect(decodeRes.body.tune.make).toBe('BMW');
+    });
+
+    it('returns 400 decode_failed when the encoded string decompresses to invalid JSON', async () => {
+      // Valid lz-string base64 whose decompressed payload is NOT valid JSON.
+      const garbage = compressToBase64('not-json-at-all');
+      const res = await request(buildApp())
+        .post(DECODE_PATH)
+        .send({ encoded: `M:${garbage}` });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('decode_failed');
+    });
+
+    it('returns 400 missing_encoded when the body has no encoded field', async () => {
+      const res = await request(buildApp()).post(DECODE_PATH).send({});
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe('missing_encoded');
+    });
+
+    it('returns 404 for an unknown FH6 version', async () => {
+      const res = await request(buildApp())
+        .post('/api/formatter/forza/horizon6/v99/decode')
+        .send({ encoded: '' });
+      expect(res.status).toBe(404);
+      expect(res.body.error).toBe('unknown_version');
+    });
+
+    it('returns 405 with Allow: POST for non-POST methods on /decode', async () => {
+      const res = await request(buildApp()).get(DECODE_PATH);
+      expect(res.status).toBe(405);
+      expect(res.headers.allow).toBe('POST');
+    });
   });
 });
