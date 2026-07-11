@@ -1026,19 +1026,308 @@ function isPlainObject(v) {
 function joinPath(prefix, key) {
   return prefix ? `${prefix}.${key}` : key;
 }
+const errorResponseSchema = {
+  type: "object",
+  required: ["error", "message"],
+  properties: {
+    error: { type: "string", description: "Machine-readable error code." },
+    message: { type: "string", description: "Human-readable explanation." }
+  }
+};
+const validationIssueSchema = {
+  type: "object",
+  required: ["path", "reason"],
+  properties: {
+    path: {
+      type: "string",
+      description: "Dot-delimited path into the payload, e.g. `stats.hp`.",
+      example: "stats.hp"
+    },
+    reason: {
+      type: "string",
+      description: "What was wrong at that path.",
+      example: "expected string"
+    }
+  }
+};
+const validationErrorResponseSchema = {
+  type: "object",
+  required: ["error", "message", "issues"],
+  properties: {
+    error: { type: "string", enum: ["validation_failed"] },
+    message: { type: "string" },
+    issues: {
+      type: "array",
+      items: { $ref: "#/components/schemas/ValidationIssue" }
+    }
+  }
+};
+const fh6SetupSchema = {
+  type: "object",
+  description: "The full FH6 tune setup. Documented here at the top level only — the full nested shape (~150 leaf fields) is defined by the `FH6Setup` TypeScript type in `src/components/formatter/horizon6/FH6Setup.ts`. The encode endpoint validates the payload strictly against that shape and returns a structured `validation_failed` error listing any mismatches.",
+  required: ["make", "model", "stats", "build", "tune", "conversions", "rimStyle"],
+  properties: {
+    make: { type: "string", description: "Car manufacturer." },
+    model: { type: "string", description: "Car model name." },
+    stats: { type: "object", description: "Displayed car stats (hp, weight, PI, etc.)." },
+    build: { type: "object", description: "Upgrade categories (engine, drivetrain, tires and rims, etc.)." },
+    tune: { type: "object", description: "Tune settings (tires, gears, alignment, springs, etc.)." },
+    conversions: { type: "object", description: "Conversion selections (engine swap, drivetrain, aspiration, body kit)." },
+    rimStyle: {
+      type: "object",
+      description: "Per-axle rim style: `{ front: { type, name }, rear: { type, name } }`."
+    }
+  },
+  additionalProperties: false
+};
+const encodeResultSchema = {
+  type: "object",
+  required: ["encoded", "url", "version"],
+  properties: {
+    encoded: {
+      type: "string",
+      description: "The URL segment. Prefixed with `M:` for Metric or `I:` for Imperial. Empty string when the payload matches the default form.",
+      example: "M:N4Ig..."
+    },
+    url: {
+      type: "string",
+      description: "Full canonical URL when `baseUrl` is available; otherwise a path.",
+      example: "https://optn.club/formatter/forza/horizon6/v1/M:N4Ig..."
+    },
+    version: {
+      type: "string",
+      enum: getKnownVersions(),
+      description: "FH6 formatter version used to encode."
+    }
+  }
+};
+const decodeResultSchema = {
+  type: "object",
+  required: ["tune", "version", "unit"],
+  properties: {
+    tune: { $ref: "#/components/schemas/FH6Setup" },
+    version: {
+      type: "string",
+      enum: getKnownVersions()
+    },
+    unit: {
+      type: "string",
+      enum: ["Metric", "Imperial"],
+      description: "Unit inferred from the encoded segment prefix. `M:` → Metric, `I:` → Imperial, no prefix → Metric (mirrors SPA URL behavior)."
+    }
+  }
+};
+const versionParameter = {
+  name: "version",
+  in: "path",
+  required: true,
+  description: "FH6 formatter version.",
+  schema: {
+    type: "string",
+    enum: getKnownVersions()
+  }
+};
+const openApiSpec = {
+  openapi: "3.1.0",
+  info: {
+    title: "OPTN.club API",
+    version: "1.0.0",
+    description: "HTTP API for the OPTN.club Forza tune formatter. Enables external tools (for example, tools that read tunes directly from the game files) to convert Forza Horizon 6 tune data to and from the shareable, mangled base64 URL segment used by the FH6 formatter web UI.",
+    license: {
+      name: "See the project repository for license terms."
+    }
+  },
+  servers: [
+    { url: "https://optn.club/api", description: "Production" },
+    { url: "http://localhost:8080/api", description: "Local development" }
+  ],
+  tags: [
+    { name: "FH6", description: "Forza Horizon 6 encode / decode." },
+    { name: "Meta", description: "Machine-readable API metadata." }
+  ],
+  paths: {
+    "/formatter/forza/horizon6/{version}/encode": {
+      post: {
+        tags: ["FH6"],
+        summary: "Encode an FH6 tune payload into a shareable URL segment.",
+        description: "Accepts an `FH6Setup` JSON payload and returns the mangled, lz-string base64 URL segment used by the FH6 formatter. Reuses the exact same encoding pipeline as the SPA, so the result opens directly in the web UI.",
+        parameters: [
+          versionParameter,
+          {
+            name: "unit",
+            in: "query",
+            required: false,
+            description: "Unit prefix embedded in the encoded segment. Defaults to `metric`.",
+            schema: { type: "string", enum: ["metric", "imperial"] }
+          }
+        ],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/FH6Setup" }
+            }
+          }
+        },
+        responses: {
+          200: {
+            description: "Successfully encoded.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/EncodeResult" }
+              }
+            }
+          },
+          400: {
+            description: "Validation failed or invalid unit.",
+            content: {
+              "application/json": {
+                schema: {
+                  oneOf: [
+                    { $ref: "#/components/schemas/ValidationErrorResponse" },
+                    { $ref: "#/components/schemas/ErrorResponse" }
+                  ]
+                }
+              }
+            }
+          },
+          404: {
+            description: "Unknown FH6 version.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          405: {
+            description: "Only POST is supported.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          500: {
+            description: "Encoder bundle unavailable or internal error.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/formatter/forza/horizon6/{version}/decode": {
+      post: {
+        tags: ["FH6"],
+        summary: "Decode a URL segment back into an FH6 tune payload.",
+        description: "Accepts the mangled base64 URL segment (with or without the `M:` / `I:` unit prefix) and returns the reconstructed `FH6Setup`. Mirrors the SPA's URL-reading behavior: empty input yields the default form; missing prefix is treated as Metric.",
+        parameters: [versionParameter],
+        requestBody: {
+          required: true,
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["encoded"],
+                properties: {
+                  encoded: {
+                    type: "string",
+                    description: "The encoded URL segment. May include the `M:` / `I:` prefix. Empty string returns the default form.",
+                    example: "M:N4Ig..."
+                  }
+                }
+              }
+            }
+          }
+        },
+        responses: {
+          200: {
+            description: "Successfully decoded.",
+            content: {
+              "application/json": {
+                schema: { $ref: "#/components/schemas/DecodeResult" }
+              }
+            }
+          },
+          400: {
+            description: "Missing `encoded` field or the string could not be decoded.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          404: {
+            description: "Unknown FH6 version.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          405: {
+            description: "Only POST is supported.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          },
+          500: {
+            description: "Encoder bundle unavailable or internal error.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    },
+    "/openapi.json": {
+      get: {
+        tags: ["Meta"],
+        summary: "Get this OpenAPI 3.1 document.",
+        description: "Returns the API specification as JSON. Point Postman, Insomnia, Stoplight, or any other OpenAPI-aware tool at this URL to auto-generate a client or explore the API interactively.",
+        responses: {
+          200: {
+            description: "The OpenAPI 3.1 document.",
+            content: {
+              "application/json": { schema: { type: "object" } }
+            }
+          },
+          405: {
+            description: "Only GET is supported.",
+            content: {
+              "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  components: {
+    schemas: {
+      FH6Setup: fh6SetupSchema,
+      EncodeResult: encodeResultSchema,
+      DecodeResult: decodeResultSchema,
+      ValidationIssue: validationIssueSchema,
+      ValidationErrorResponse: validationErrorResponseSchema,
+      ErrorResponse: errorResponseSchema
+    }
+  }
+};
 function createFh6Router(options = {}) {
   const router = express.Router();
   const bodyLimit = options.bodyLimit ?? "256kb";
   router.use(express.json({ limit: bodyLimit }));
   router.post("/formatter/forza/horizon6/:version/encode", encodeHandler);
   router.post("/formatter/forza/horizon6/:version/decode", decodeHandler);
-  router.all("/formatter/forza/horizon6/:version/encode", methodNotAllowed);
-  router.all("/formatter/forza/horizon6/:version/decode", methodNotAllowed);
+  router.get("/openapi.json", openApiHandler);
+  router.all("/formatter/forza/horizon6/:version/encode", methodNotAllowed("POST"));
+  router.all("/formatter/forza/horizon6/:version/decode", methodNotAllowed("POST"));
+  router.all("/openapi.json", methodNotAllowed("GET"));
   return router;
 }
-function methodNotAllowed(_req, res) {
-  res.set("Allow", "POST");
-  res.status(405).json({ error: "method_not_allowed", message: "Only POST is supported." });
+function methodNotAllowed(allow) {
+  return (_req, res) => {
+    res.set("Allow", allow);
+    res.status(405).json({
+      error: "method_not_allowed",
+      message: `Only ${allow} is supported.`
+    });
+  };
+}
+function openApiHandler(_req, res) {
+  res.status(200).json(openApiSpec);
 }
 function encodeHandler(req, res, _next) {
   const version = String(req.params.version);
