@@ -24,7 +24,7 @@ function bold(value: string): string {
 }
 
 function formatTableRow(row: string[], boldFirstCol = false) {
-  const r = [...row];
+  const r = [...row].map((content) => content || '&nbsp;');
   if (boldFirstCol) r[0] = bold(r[0]);
   return `|${r.join('|')}|`;
 }
